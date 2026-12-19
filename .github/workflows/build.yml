@@ -667,8 +667,8 @@ jobs:
           }
           EOF
 
-                    }
-          EOF
+                    
+          
 
       - name: Create JARVIS interface
         shell: bash
@@ -678,8 +678,8 @@ jobs:
           cat > MainActivity.java <<'EOF'
           package com.jarvis.ai;          
 
-          cat > MainActivity.java <<'EOF'
-          package com.jarvis.ai;
+          
+          
 
           import android.app.*;
           import android.content.*;
