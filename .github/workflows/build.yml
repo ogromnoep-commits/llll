@@ -667,10 +667,16 @@ jobs:
           }
           EOF
 
-                    - name: Create JARVIS interface
+                    }
+          EOF
+
+      - name: Create JARVIS interface
         shell: bash
         run: |
           cd jarvis/app/src/main/java/com/jarvis/ai
+
+          cat > MainActivity.java <<'EOF'
+          package com.jarvis.ai;          
 
           cat > MainActivity.java <<'EOF'
           package com.jarvis.ai;
