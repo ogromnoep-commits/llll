@@ -667,7 +667,7 @@ jobs:
           }
           EOF
 
-                - name: Create JARVIS interface
+                    - name: Create JARVIS interface
         shell: bash
         run: |
           cd jarvis/app/src/main/java/com/jarvis/ai
@@ -1574,11 +1574,10 @@ jobs:
                   }catch(JSONException ignored){}
               }
           EOF
-                - name: Create phone controls and voice assistant
+      - name: Create phone controls and voice assistant
         shell: bash
         run: |
           cd jarvis/app/src/main/java/com/jarvis/ai
-
           cat >> MainActivity.java <<'EOF'
 
               boolean localCommand(String command){
