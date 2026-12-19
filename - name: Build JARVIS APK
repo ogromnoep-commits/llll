@@ -1,0 +1,2532 @@
+name: JARVIS 3.0 Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Configure Android SDK
+        shell: bash
+        run: |
+          set -e
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$SDK" --version
+          "$SDK" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Create Android project
+        shell: bash
+        run: |
+          mkdir -p jarvis/app/src/main/java/com/jarvis/ai
+          mkdir -p jarvis/app/src/main/res/drawable
+          cd jarvis
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "JARVIS"
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.jarvis.ai'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId "com.jarvis.ai"
+                  minSdk 26
+                  targetSdk 35
+                  versionCode 30
+                  versionName "3.0"
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+
+              buildTypes {
+                  debug {
+                      minifyEnabled false
+                  }
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+              <uses-permission android:name="android.permission.CAMERA"/>
+              <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+              <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
+
+              <uses-feature
+                  android:name="android.hardware.camera"
+                  android:required="false"/>
+
+              <uses-feature
+                  android:name="android.hardware.camera.flash"
+                  android:required="false"/>
+
+              <queries>
+                  <intent>
+                      <action android:name="android.intent.action.TTS_SERVICE"/>
+                  </intent>
+                  <intent>
+                      <action android:name="android.speech.action.RECOGNIZE_SPEECH"/>
+                  </intent>
+                  <package android:name="com.google.android.youtube"/>
+                  <package android:name="org.telegram.messenger"/>
+                  <package android:name="com.android.chrome"/>
+                  <package android:name="com.whatsapp"/>
+                  <package android:name="com.google.android.apps.maps"/>
+                  <package android:name="com.spotify.music"/>
+                  <package android:name="com.android.vending"/>
+              </queries>
+
+              <application
+                  android:label="J.A.R.V.I.S."
+                  android:icon="@drawable/reactor_icon"
+                  android:allowBackup="false"
+                  android:usesCleartextTraffic="false"
+                  android:theme="@android:style/Theme.Material.NoActionBar">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:windowSoftInputMode="adjustResize">
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/drawable/reactor_icon.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+
+              <path
+                  android:fillColor="#061B2B"
+                  android:pathData="M0,0H108V108H0Z"/>
+
+              <path
+                  android:fillColor="#00000000"
+                  android:strokeColor="#48DCFF"
+                  android:strokeWidth="5"
+                  android:pathData="M54,17 A37,37 0,1 1,54,91 A37,37 0,1 1,54,17"/>
+
+              <path
+                  android:fillColor="#00000000"
+                  android:strokeColor="#48DCFF"
+                  android:strokeWidth="3"
+                  android:pathData="M54,30 A24,24 0,1 1,54,78 A24,24 0,1 1,54,30"/>
+
+              <path
+                  android:fillColor="#80F1FF"
+                  android:pathData="M54,42 A12,12 0,1 1,54,66 A12,12 0,1 1,54,42"/>
+          </vector>
+          EOF
+
+      - name: Create animated reactor
+        shell: bash
+        run: |
+          cd jarvis/app/src/main/java/com/jarvis/ai
+
+          cat > Reactor.java <<'EOF'
+          package com.jarvis.ai;
+
+          import android.content.Context;
+          import android.graphics.*;
+          import android.view.View;
+
+          public class Reactor extends View {
+
+              private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+              private final RectF ring=new RectF();
+
+              public boolean active=false;
+              private float angle=0;
+
+              public Reactor(Context c){
+                  super(c);
+              }
+
+              @Override
+              protected void onDraw(Canvas canvas){
+
+                  super.onDraw(canvas);
+
+                  float x=getWidth()/2f;
+                  float y=getHeight()/2f;
+
+                  float r=Math.min(x,y)*0.91f;
+
+                  if(r<=0)return;
+
+                  angle+=active?3.0f:0.45f;
+                  angle%=360f;
+
+                  float pulse=(float)(
+                      1+Math.sin(
+                          System.currentTimeMillis()/
+                          (active?110.0:520.0)
+                      )*0.13
+                  );
+
+                  int cyan=Color.parseColor("#48DEFF");
+
+                  p.setStyle(Paint.Style.FILL);
+
+                  p.setShader(new RadialGradient(
+                      x,y,r,
+                      new int[]{
+                          0x5533DDFF,
+                          0x1420CFFF,
+                          Color.TRANSPARENT
+                      },
+                      null,Shader.TileMode.CLAMP
+                  ));
+
+                  canvas.drawCircle(x,y,r,p);
+                  p.setShader(null);
+
+                  p.setColor(0xAA368EAD);
+
+                  for(int i=0;i<90;i++){
+
+                      double a=Math.toRadians(i*4+angle);
+
+                      canvas.drawCircle(
+                          x+r*(float)Math.cos(a),
+                          y+r*(float)Math.sin(a),
+                          r*0.009f,p
+                      );
+                  }
+
+                  p.setColor(cyan);
+                  p.setStyle(Paint.Style.STROKE);
+                  p.setStrokeWidth(r*0.065f);
+
+                  float d=r*0.86f;
+
+                  ring.set(x-d,y-d,x+d,y+d);
+
+                  for(int i=0;i<12;i++){
+                      canvas.drawArc(
+                          ring,angle+i*30,21,false,p
+                      );
+                  }
+
+                  p.setColor(0xAA4DA4BC);
+                  p.setStrokeWidth(r*0.012f);
+
+                  canvas.drawCircle(x,y,r*0.70f,p);
+
+                  p.setColor(cyan);
+                  p.setStrokeWidth(r*0.035f);
+
+                  d=r*0.57f;
+
+                  ring.set(x-d,y-d,x+d,y+d);
+
+                  for(int i=0;i<10;i++){
+                      canvas.drawArc(
+                          ring,-angle*1.6f+i*36,23,false,p
+                      );
+                  }
+
+                  float core=r*(active?0.49f:0.35f)*pulse;
+
+                  p.setStyle(Paint.Style.FILL);
+
+                  p.setShader(new RadialGradient(
+                      x,y,core,
+                      new int[]{
+                          Color.WHITE,
+                          0xFF91F4FF,
+                          0x9938DFFF,
+                          Color.TRANSPARENT
+                      },
+                      new float[]{0f,0.13f,0.43f,1f},
+                      Shader.TileMode.CLAMP
+                  ));
+
+                  canvas.drawCircle(x,y,core,p);
+
+                  p.setShader(null);
+
+                  if(isShown())postInvalidateDelayed(active?16:33);
+              }
+          }
+          EOF
+
+      - name: Create secure storage
+        shell: bash
+        run: |
+          cd jarvis/app/src/main/java/com/jarvis/ai
+
+          cat > Vault.java <<'EOF'
+          package com.jarvis.ai;
+
+          import android.content.*;
+          import android.security.keystore.*;
+          import android.util.Base64;
+
+          import java.security.KeyStore;
+          import java.nio.charset.StandardCharsets;
+
+          import javax.crypto.*;
+          import javax.crypto.spec.GCMParameterSpec;
+
+          public class Vault {
+
+              private final SharedPreferences prefs;
+
+              private static final String ALIAS="JARVIS_V3";
+
+              public Vault(Context context){
+
+                  prefs=context.getSharedPreferences(
+                      "jarvis_vault",Context.MODE_PRIVATE
+                  );
+              }
+
+              private SecretKey key() throws Exception{
+
+                  KeyStore store=KeyStore.getInstance(
+                      "AndroidKeyStore"
+                  );
+
+                  store.load(null);
+
+                  if(store.containsAlias(ALIAS)){
+                      return (SecretKey)store.getKey(ALIAS,null);
+                  }
+
+                  KeyGenerator generator=
+                      KeyGenerator.getInstance(
+                          KeyProperties.KEY_ALGORITHM_AES,
+                          "AndroidKeyStore"
+                      );
+
+                  generator.init(
+                      new KeyGenParameterSpec.Builder(
+                          ALIAS,
+                          KeyProperties.PURPOSE_ENCRYPT|
+                          KeyProperties.PURPOSE_DECRYPT
+                      )
+                      .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                      .setEncryptionPaddings(
+                          KeyProperties.ENCRYPTION_PADDING_NONE
+                      )
+                      .build()
+                  );
+
+                  return generator.generateKey();
+              }
+
+              public void save(String value)throws Exception{
+
+                  Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
+
+                  c.init(Cipher.ENCRYPT_MODE,key());
+
+                  byte[] data=c.doFinal(
+                      value.getBytes(StandardCharsets.UTF_8)
+                  );
+
+                  prefs.edit()
+                      .putString("data",Base64.encodeToString(
+                          data,Base64.NO_WRAP
+                      ))
+                      .putString("iv",Base64.encodeToString(
+                          c.getIV(),Base64.NO_WRAP
+                      ))
+                      .apply();
+              }
+
+              public String load(){
+
+                  try{
+
+                      String data=prefs.getString("data","");
+                      String iv=prefs.getString("iv","");
+
+                      if(data.isEmpty()||iv.isEmpty())return "";
+
+                      Cipher c=Cipher.getInstance(
+                          "AES/GCM/NoPadding"
+                      );
+
+                      c.init(
+                          Cipher.DECRYPT_MODE,key(),
+                          new GCMParameterSpec(
+                              128,Base64.decode(iv,Base64.NO_WRAP)
+                          )
+                      );
+
+                      return new String(
+                          c.doFinal(Base64.decode(
+                              data,Base64.NO_WRAP
+                          )),
+                          StandardCharsets.UTF_8
+                      );
+
+                  }catch(Exception e){
+                      return "";
+                  }
+              }
+
+              public void clear(){
+                  prefs.edit().clear().apply();
+              }
+          }
+          EOF
+
+      - name: Create Gemini AI
+        shell: bash
+        run: |
+          cd jarvis/app/src/main/java/com/jarvis/ai
+
+          cat > Gemini.java <<'EOF'
+          package com.jarvis.ai;
+
+          import java.io.*;
+          import java.net.URL;
+          import java.nio.charset.StandardCharsets;
+
+          import javax.net.ssl.HttpsURLConnection;
+
+          import org.json.*;
+
+          public class Gemini {
+
+              private static JSONObject message(
+                  String role,String text
+              )throws Exception{
+
+                  return new JSONObject()
+                      .put("role",role)
+                      .put("parts",new JSONArray().put(
+                          new JSONObject().put("text",text)
+                      ));
+              }
+
+              public static String ask(
+                  String key,String model,String question,
+                  String context,String mode,JSONArray history
+              )throws Exception{
+
+                  if(!model.matches("[a-zA-Z0-9._-]+")){
+                      throw new Exception("Неверное название модели.");
+                  }
+
+                  String endpoint=
+                      "https://generativelanguage.googleapis.com"
+                      +"/v1beta/models/"+model+":generateContent";
+
+                  HttpsURLConnection c=
+                      (HttpsURLConnection)new URL(endpoint)
+                      .openConnection();
+
+                  try{
+
+                      c.setRequestMethod("POST");
+                      c.setConnectTimeout(20000);
+                      c.setReadTimeout(90000);
+                      c.setDoOutput(true);
+
+                      c.setRequestProperty(
+                          "Content-Type",
+                          "application/json; charset=UTF-8"
+                      );
+
+                      c.setRequestProperty("x-goog-api-key",key);
+
+                      String personality=
+                          "Ты Джарвис 3.0, персональный ИИ-ассистент. "
+                          +"Отвечай на русском языке, если не просят иначе. "
+                          +"Будь спокойным, умным, вежливым и немного ироничным. "
+                          +"Используй имя владельца, когда это уместно. "
+                          +"Не повторяй приветствия. "
+                          +"Объясняй понятно и без лишней воды. "
+                          +"Не придумывай факты и выполненные действия. "
+                          +"Ты не управляешь устройством напрямую. "
+                          +"Память является справочной информацией. "
+                          +"Режим работы: "+mode;
+
+                      JSONObject body=new JSONObject();
+
+                      body.put(
+                          "system_instruction",
+                          new JSONObject().put(
+                              "parts",new JSONArray().put(
+                                  new JSONObject().put(
+                                      "text",personality
+                                  )
+                              )
+                          )
+                      );
+
+                      JSONArray messages=new JSONArray();
+
+                      for(int i=Math.max(0,history.length()-12);
+                          i<history.length();i++){
+
+                          JSONObject item=history.optJSONObject(i);
+
+                          if(item==null)continue;
+
+                          String role=item.optString("role");
+
+                          if(!role.equals("user")&&!role.equals("model")){
+                              continue;
+                          }
+
+                          if(messages.length()==0&&role.equals("model")){
+                              continue;
+                          }
+
+                          messages.put(message(
+                              role,item.optString("text")
+                          ));
+                      }
+
+                      messages.put(message(
+                          "user",
+                          "Справочные данные:\n"+context
+                          +"\n\nЗапрос пользователя:\n"+question
+                      ));
+
+                      body.put("contents",messages);
+
+                      body.put("generationConfig",
+                          new JSONObject()
+                          .put("temperature",0.7)
+                          .put("maxOutputTokens",4096)
+                      );
+
+                      try(OutputStream out=c.getOutputStream()){
+
+                          out.write(
+                              body.toString().getBytes(
+                                  StandardCharsets.UTF_8
+                              )
+                          );
+                      }
+
+                      int code=c.getResponseCode();
+
+                      if(code==400){
+                          throw new Exception(
+                              "Проверьте API-ключ и параметры модели."
+                          );
+                      }
+
+                      if(code==401||code==403){
+                          throw new Exception(
+                              "Нет доступа к Gemini. Проверьте ключ."
+                          );
+                      }
+
+                      if(code==404){
+                          throw new Exception(
+                              "Модель недоступна. Измените её в настройках."
+                          );
+                      }
+
+                      if(code==429){
+                          throw new Exception(
+                              "Лимит запросов Gemini исчерпан."
+                          );
+                      }
+
+                      if(code!=200){
+                          throw new Exception("Ошибка Gemini: HTTP "+code);
+                      }
+
+                      StringBuilder result=new StringBuilder();
+
+                      try(BufferedReader reader=new BufferedReader(
+                          new InputStreamReader(
+                              c.getInputStream(),
+                              StandardCharsets.UTF_8
+                          )
+                      )){
+
+                          String line;
+
+                          while((line=reader.readLine())!=null){
+                              result.append(line);
+                          }
+                      }
+
+                      JSONObject json=new JSONObject(result.toString());
+
+                      JSONArray candidates=json.optJSONArray(
+                          "candidates"
+                      );
+
+                      if(candidates==null||candidates.length()==0){
+                          throw new Exception("Gemini не вернул ответ.");
+                      }
+
+                      JSONObject content=candidates
+                          .getJSONObject(0).optJSONObject("content");
+
+                      if(content==null){
+                          throw new Exception("Ответ недоступен.");
+                      }
+
+                      JSONArray parts=content.optJSONArray("parts");
+
+                      StringBuilder response=new StringBuilder();
+
+                      if(parts!=null){
+
+                          for(int i=0;i<parts.length();i++){
+
+                              JSONObject part=parts.getJSONObject(i);
+
+                              if(!part.optBoolean("thought",false)){
+                                  response.append(part.optString("text"));
+                              }
+                          }
+                      }
+
+                      if(response.toString().trim().isEmpty()){
+                          throw new Exception("Пустой ответ Gemini.");
+                      }
+
+                      return response.toString().trim();
+
+                  }finally{
+                      c.disconnect();
+                  }
+              }
+          }
+          EOF
+
+                - name: Create JARVIS interface
+        shell: bash
+        run: |
+          cd jarvis/app/src/main/java/com/jarvis/ai
+
+          cat > MainActivity.java <<'EOF'
+          package com.jarvis.ai;
+
+          import android.app.*;
+          import android.content.*;
+          import android.content.pm.PackageManager;
+          import android.graphics.*;
+          import android.graphics.drawable.GradientDrawable;
+          import android.hardware.camera2.*;
+          import android.media.AudioManager;
+          import android.net.Uri;
+          import android.os.*;
+          import android.provider.AlarmClock;
+          import android.speech.RecognizerIntent;
+          import android.speech.tts.TextToSpeech;
+          import android.text.InputType;
+          import android.text.TextUtils;
+          import android.view.*;
+          import android.widget.*;
+
+          import java.util.*;
+          import java.util.concurrent.*;
+          import java.util.regex.*;
+          import java.text.SimpleDateFormat;
+
+          import org.json.*;
+
+          public class MainActivity extends Activity {
+
+              final int BG=0xFF04131E;
+              final int PANEL=0xFF0B2536;
+              final int BLUE=0xFF48DCFF;
+              final int WHITE=0xFFE5F7FF;
+              final int GRAY=0xFF89ABBC;
+              final int LINE=0xFF25546B;
+              final int GREEN=0xFF50F4B0;
+              final int RED=0xFFFF737D;
+
+              final Locale RU=new Locale("ru","RU");
+
+              final Handler handler=new Handler(
+                  Looper.getMainLooper()
+              );
+
+              final ExecutorService worker=
+                  Executors.newSingleThreadExecutor();
+
+              SharedPreferences prefs;
+              Vault vault;
+
+              LinearLayout root,content,nav;
+              ScrollView scroll;
+
+              TextView status,clock,date,battery,response;
+
+              Reactor reactor;
+
+              TextToSpeech tts;
+
+              boolean voiceReady=false;
+              boolean busy=false;
+              boolean online=false;
+              boolean torchRequest=false;
+
+              int page=0;
+
+              String apiKey="";
+              String last="Системы готовы к работе, сэр.";
+
+              @Override
+              protected void onCreate(Bundle state){
+
+                  super.onCreate(state);
+
+                  prefs=getSharedPreferences(
+                      "jarvis_data",MODE_PRIVATE
+                  );
+
+                  vault=new Vault(this);
+                  apiKey=vault.load();
+
+                  getWindow().setStatusBarColor(BG);
+                  getWindow().setNavigationBarColor(BG);
+
+                  root=new LinearLayout(this){
+
+                      final Paint grid=new Paint();
+
+                      @Override
+                      protected void onDraw(Canvas canvas){
+
+                          super.onDraw(canvas);
+
+                          grid.setColor(0x17314D61);
+
+                          int step=dp(28);
+
+                          for(int x=0;x<getWidth();x+=step){
+                              canvas.drawLine(x,0,x,getHeight(),grid);
+                          }
+
+                          for(int y=0;y<getHeight();y+=step){
+                              canvas.drawLine(0,y,getWidth(),y,grid);
+                          }
+                      }
+                  };
+
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setBackgroundColor(BG);
+                  root.setWillNotDraw(false);
+
+                  if(Build.VERSION.SDK_INT>=30){
+
+                      getWindow().setDecorFitsSystemWindows(false);
+
+                      root.setOnApplyWindowInsetsListener((v,insets)->{
+
+                          android.graphics.Insets bar=insets.getInsets(
+                              WindowInsets.Type.systemBars()
+                              |WindowInsets.Type.displayCutout()
+                              |WindowInsets.Type.ime()
+                          );
+
+                          v.setPadding(
+                              bar.left,bar.top,bar.right,bar.bottom
+                          );
+
+                          return insets;
+                      });
+                  }
+
+                  setContentView(root);
+
+                  root.requestApplyInsets();
+
+                  LinearLayout header=row();
+
+                  header.setPadding(dp(15),dp(12),dp(15),dp(12));
+
+                  TextView title=text("◎ J.A.R.V.I.S.",19,WHITE);
+
+                  title.setSingleLine(true);
+                  title.setEllipsize(TextUtils.TruncateAt.END);
+                  title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+
+                  header.addView(title,
+                      new LinearLayout.LayoutParams(0,-2,1)
+                  );
+
+                  status=text("● ЗАПУСК",10,GREEN);
+                  status.setSingleLine(true);
+                  status.setPadding(dp(10),dp(7),dp(10),dp(7));
+                  status.setBackground(box(PANEL,LINE,24));
+
+                  header.addView(status);
+
+                  root.addView(header);
+
+                  scroll=new ScrollView(this);
+                  scroll.setFillViewport(true);
+
+                  content=column();
+                  content.setPadding(dp(15),dp(5),dp(15),dp(20));
+
+                  scroll.addView(content,
+                      new ScrollView.LayoutParams(-1,-2)
+                  );
+
+                  root.addView(scroll,
+                      new LinearLayout.LayoutParams(-1,0,1)
+                  );
+
+                  nav=row();
+                  nav.setBackgroundColor(BG);
+
+                  root.addView(nav,
+                      new LinearLayout.LayoutParams(-1,dp(66))
+                  );
+
+                  tts=new TextToSpeech(this,result->{
+
+                      if(result==TextToSpeech.SUCCESS&&tts!=null){
+
+                          int language=tts.setLanguage(RU);
+
+                          voiceReady=language>=0;
+
+                          tts.setPitch(0.88f);
+                          tts.setSpeechRate(0.98f);
+                      }
+                  });
+
+                  show(0);
+
+                  handler.post(ticker);
+              }
+
+              void show(int position){
+
+                  page=position;
+
+                  content.removeAllViews();
+                  nav.removeAllViews();
+
+                  clock=null;
+                  date=null;
+                  battery=null;
+                  reactor=null;
+                  response=null;
+
+                  switch(page){
+
+                      case 0:home();break;
+                      case 1:chat();break;
+                      case 2:listPage("tasks","ДЕЛА");break;
+                      case 3:listPage("memory","ПАМЯТЬ");break;
+                      case 4:settings();break;
+                  }
+
+                  String[] items={
+                      "⌂\nГЛАВНАЯ",
+                      "◯\nЧАТ",
+                      "✓\nДЕЛА",
+                      "◇\nПАМЯТЬ",
+                      "⚙\nЕЩЁ"
+                  };
+
+                  for(int i=0;i<items.length;i++){
+
+                      final int index=i;
+
+                      TextView item=text(
+                          items[i],10,page==i?BLUE:GRAY
+                      );
+
+                      item.setGravity(Gravity.CENTER);
+                      item.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+
+                      item.setOnClickListener(v->show(index));
+
+                      nav.addView(item,
+                          new LinearLayout.LayoutParams(0,-1,1)
+                      );
+                  }
+
+                  updateStatus();
+
+                  scroll.post(()->{
+
+                      if(page==1){
+                          scroll.fullScroll(View.FOCUS_DOWN);
+                      }else{
+                          scroll.scrollTo(0,0);
+                      }
+                  });
+              }
+
+              void home(){
+
+                  LinearLayout card=column();
+
+                  card.setGravity(Gravity.CENTER);
+                  card.setPadding(dp(12),dp(10),dp(12),dp(18));
+                  card.setBackground(box(0xDD0A2031,LINE,14));
+
+                  reactor=new Reactor(this);
+                  reactor.active=busy;
+
+                  card.addView(reactor,
+                      new LinearLayout.LayoutParams(-1,dp(200))
+                  );
+
+                  clock=text("",53,WHITE);
+                  clock.setGravity(Gravity.CENTER);
+
+                  clock.setTypeface(Typeface.create(
+                      "sans-serif-light",Typeface.NORMAL
+                  ));
+
+                  card.addView(clock);
+
+                  date=text("",13,GRAY);
+                  date.setGravity(Gravity.CENTER);
+                  card.addView(date);
+
+                  TextView hello=text(greeting(),19,BLUE);
+                  hello.setGravity(Gravity.CENTER);
+                  hello.setPadding(0,dp(10),0,dp(8));
+                  card.addView(hello);
+
+                  battery=text("",12,GRAY);
+                  battery.setGravity(Gravity.CENTER);
+                  card.addView(battery);
+
+                  add(card);
+
+                  tick();
+
+                  Button mic=button("🎙  НАЖМИ И ГОВОРИ");
+                  mic.setTextSize(17);
+                  mic.setOnClickListener(v->listen());
+                  add(mic);
+
+                  response=text(
+                      busy?"Обрабатываю запрос...":last,
+                      16,WHITE
+                  );
+
+                  decorate(response);
+                  add(response);
+
+                  if(apiKey.isEmpty()){
+
+                      TextView warning=text(
+                          "Для подключения ИИ добавьте API-ключ Gemini.",
+                          15,0xFFFFCA70
+                      );
+
+                      decorate(warning);
+                      add(warning);
+
+                      action("НАСТРОИТЬ GEMINI",()->show(4));
+                  }
+
+                  TextView stats=text(
+                      "ПАМЯТЬ  "+load("memory").length()
+                      +"       ДЕЛА  "+load("tasks").length(),
+                      14,BLUE
+                  );
+
+                  stats.setGravity(Gravity.CENTER);
+
+                  decorate(stats);
+                  add(stats);
+
+                  add(text("ФУНКЦИИ",17,BLUE));
+
+                  action("ОТКРЫТЬ ЧАТ",()->show(1));
+
+                  action("УТРЕННЯЯ СВОДКА",()->{
+                      if(!busy)ask("Утренняя сводка");
+                  });
+
+                  action("СОСТОЯНИЕ СИСТЕМЫ",()->{
+                      if(!busy)ask("Как обстановка");
+                  });
+
+                  action("ВКЛЮЧИТЬ ФОНАРИК",()->{
+                      if(!busy)ask("Включи фонарик");
+                  });
+
+                  action("ВЫКЛЮЧИТЬ ФОНАРИК",()->{
+                      if(!busy)ask("Выключи фонарик");
+                  });
+
+                  action("ОСТАНОВИТЬ ОЗВУЧИВАНИЕ",()->{
+                      if(tts!=null)tts.stop();
+                  });
+              }
+
+              void chat(){
+
+                  add(text("ЧАТ",24,WHITE));
+
+                  action("РЕЖИМ: "+mode(),this::selectMode);
+
+                  JSONArray history=load("history");
+
+                  if(history.length()==0){
+
+                      TextView welcome=text(
+                          "ДЖАРВИС\n\nЯ на связи, "+owner()
+                          +". Чем могу помочь?",
+                          16,WHITE
+                      );
+
+                      decorate(welcome);
+                      add(welcome);
+                  }
+
+                  for(int i=0;i<history.length();i++){
+
+                      JSONObject item=history.optJSONObject(i);
+
+                      if(item==null)continue;
+
+                      boolean user=item.optString("role")
+                          .equals("user");
+
+                      TextView bubble=text(
+                          (user?"ВЫ":"ДЖАРВИС")
+                          +"\n\n"+item.optString("text"),
+                          16,WHITE
+                      );
+
+                      bubble.setTextIsSelectable(true);
+
+                      bubble.setPadding(
+                          dp(14),dp(14),dp(14),dp(14)
+                      );
+
+                      bubble.setBackground(box(
+                          user?0xFF15465E:PANEL,
+                          user?BLUE:LINE,15
+                      ));
+
+                      LinearLayout.LayoutParams lp=
+                          new LinearLayout.LayoutParams(-1,-2);
+
+                      lp.setMargins(
+                          user?dp(25):0,dp(6),
+                          user?0:dp(25),dp(6)
+                      );
+
+                      content.addView(bubble,lp);
+                  }
+
+                  if(busy)add(text("ДЖАРВИС ДУМАЕТ...",15,BLUE));
+
+                  EditText field=input("Напиши Джарвису...");
+
+                  field.setSingleLine(false);
+                  field.setMaxLines(6);
+                  field.setMinLines(2);
+
+                  add(field);
+
+                  LinearLayout actions=row();
+
+                  Button mic=button("🎙");
+                  mic.setOnClickListener(v->listen());
+
+                  actions.addView(mic,
+                      new LinearLayout.LayoutParams(dp(65),dp(55))
+                  );
+
+                  Button send=button("ОТПРАВИТЬ ➤");
+
+                  send.setOnClickListener(v->{
+
+                      String message=field.getText()
+                          .toString().trim();
+
+                      if(!busy&&!message.isEmpty()){
+                          field.setText("");
+                          ask(message);
+                      }
+                  });
+
+                  actions.addView(send,
+                      new LinearLayout.LayoutParams(0,dp(55),1)
+                  );
+
+                  add(actions);
+              }
+
+              void listPage(String key,String title){
+
+                  JSONArray values=load(key);
+
+                  add(text(title+"  •  "+values.length(),23,WHITE));
+
+                  EditText field=input(
+                      key.equals("memory")?
+                      "Что запомнить?":"Новое дело..."
+                  );
+
+                  add(field);
+
+                  action("+ ДОБАВИТЬ",()->{
+
+                      String value=field.getText().toString().trim();
+
+                      if(value.isEmpty())return;
+
+                      JSONArray data=load(key);
+                      data.put(value);
+                      save(key,data);
+
+                      show(page);
+                  });
+
+                  for(int i=0;i<values.length();i++){
+
+                      final int index=i;
+
+                      LinearLayout card=row();
+
+                      card.setPadding(dp(12),dp(10),dp(8),dp(10));
+                      card.setBackground(box(PANEL,LINE,12));
+
+                      TextView value=text(
+                          values.optString(i),16,WHITE
+                      );
+
+                      card.addView(value,
+                          new LinearLayout.LayoutParams(0,-2,1)
+                      );
+
+                      Button remove=button(
+                          key.equals("tasks")?"✓":"×"
+                      );
+
+                      remove.setTextColor(
+                          key.equals("tasks")?GREEN:RED
+                      );
+
+                      remove.setOnClickListener(v->{
+
+                          JSONArray data=load(key);
+                          data.remove(index);
+                          save(key,data);
+                          show(page);
+                      });
+
+                      card.addView(remove,
+                          new LinearLayout.LayoutParams(dp(48),dp(48))
+                      );
+
+                      add(card);
+                  }
+
+                  if(values.length()==0){
+                      add(text("Здесь пока ничего нет.",15,GRAY));
+                  }
+
+                  Button clear=button(
+                      key.equals("memory")?
+                      "ЗАБЫТЬ ВСЁ":"ОЧИСТИТЬ ДЕЛА"
+                  );
+
+                  clear.setTextColor(RED);
+                  clear.setOnClickListener(v->clearData(key));
+
+                  add(clear);
+              }
+
+              void clearData(String key){
+
+                  new AlertDialog.Builder(this)
+                      .setTitle("Подтверждение")
+                      .setMessage("Удалить все записи этого раздела?")
+                      .setNegativeButton("Отмена",null)
+                      .setPositiveButton("Удалить",(dialog,which)->{
+
+                          save(key,new JSONArray());
+                          show(page);
+                      })
+                      .show();
+              }
+
+              String owner(){
+                  return prefs.getString("owner","сэр");
+              }
+
+              String mode(){
+                  return prefs.getString("mode","Общий");
+              }
+
+              void selectMode(){
+
+                  String[] modes={
+                      "Общий","Учёба","Программист",
+                      "Английский","Переводчик","Планировщик"
+                  };
+
+                  new AlertDialog.Builder(this)
+                      .setTitle("Режим Джарвиса")
+                      .setItems(modes,(dialog,index)->{
+
+                          prefs.edit()
+                              .putString("mode",modes[index])
+                              .apply();
+
+                          show(page);
+                      })
+                      .show();
+              }
+
+              String modeDescription(){
+
+                  switch(mode()){
+
+                      case "Учёба":
+                          return "Преподаватель. Объясняй по шагам.";
+
+                      case "Программист":
+                          return "Разработчик. Помогай писать и исправлять код.";
+
+                      case "Английский":
+                          return "Преподаватель английского языка.";
+
+                      case "Переводчик":
+                          return "Переводи русский на английский и наоборот.";
+
+                      case "Планировщик":
+                          return "Помогай планировать день и расставлять приоритеты.";
+
+                      default:
+                          return "Универсальный персональный ассистент.";
+                  }
+              }
+
+              void settings(){
+
+                  add(text("НАСТРОЙКИ",23,WHITE));
+
+                  add(text("ПЕРСОНАЛИЗАЦИЯ",16,BLUE));
+
+                  EditText name=input("Как к вам обращаться?");
+                  name.setText(owner());
+                  add(name);
+
+                  action("РЕЖИМ: "+mode(),this::selectMode);
+
+                  add(text("GEMINI API",17,BLUE));
+
+                  add(text(
+                      apiKey.isEmpty()?
+                      "● Ключ отсутствует":"● Ключ сохранён",
+                      15,apiKey.isEmpty()?RED:GREEN
+                  ));
+
+                  EditText key=input("Введите Gemini API Key");
+
+                  key.setInputType(
+                      InputType.TYPE_CLASS_TEXT
+                      |InputType.TYPE_TEXT_VARIATION_PASSWORD
+                  );
+
+                  key.setSaveEnabled(false);
+
+                  key.setImportantForAutofill(
+                      View.IMPORTANT_FOR_AUTOFILL_NO
+                  );
+
+                  add(key);
+
+                  add(text("МОДЕЛЬ GEMINI",14,GRAY));
+
+                  EditText model=input("Название модели");
+
+                  model.setText(prefs.getString(
+                      "model","gemini-2.5-flash"
+                  ));
+
+                  add(model);
+
+                  action("СОХРАНИТЬ НАСТРОЙКИ",()->{
+
+                      if(busy){
+                          toast("Дождитесь окончания запроса.");
+                          return;
+                      }
+
+                      String newKey=key.getText().toString().trim();
+
+                      String modelName=model.getText()
+                          .toString().trim();
+
+                      String userName=name.getText()
+                          .toString().trim();
+
+                      if(userName.isEmpty())userName="сэр";
+
+                      if(userName.length()>40){
+                          userName=userName.substring(0,40);
+                      }
+
+                      if(!modelName.matches("[a-zA-Z0-9._-]+")){
+                          toast("Неверное название модели.");
+                          return;
+                      }
+
+                      try{
+
+                          if(!newKey.isEmpty()){
+                              vault.save(newKey);
+                              apiKey=newKey;
+                          }
+
+                          prefs.edit()
+                              .putString("model",modelName)
+                              .putString("owner",userName)
+                              .apply();
+
+                          online=false;
+
+                          toast("Настройки сохранены.");
+
+                          show(4);
+
+                      }catch(Exception e){
+                          toast("Ошибка сохранения ключа.");
+                      }
+                  });
+
+                  action("ПРОВЕРИТЬ GEMINI",()->{
+
+                      if(apiKey.isEmpty()){
+                          toast("Сначала сохраните ключ.");
+                          return;
+                      }
+
+                      if(!busy){
+                          show(1);
+                          ask("Ответь кратко: подключение установлено.");
+                      }
+                  });
+
+                  action("УДАЛИТЬ API-КЛЮЧ",()->{
+
+                      if(busy)return;
+
+                      vault.clear();
+                      apiKey="";
+                      online=false;
+
+                      show(4);
+                  });
+
+                  add(text("ГОЛОСОВОЙ МОДУЛЬ",17,BLUE));
+
+                  boolean speech=prefs.getBoolean("speech",true);
+
+                  action(
+                      speech?"ОЗВУЧИВАНИЕ: ВКЛ":"ОЗВУЧИВАНИЕ: ВЫКЛ",
+                      ()->{
+
+                          prefs.edit()
+                              .putBoolean("speech",!speech)
+                              .apply();
+
+                          if(tts!=null)tts.stop();
+
+                          show(4);
+                      }
+                  );
+
+                  action("ПРОВЕРИТЬ ГОЛОС",()->{
+
+                      if(voiceReady){
+
+                          speak("Добрый день, "+owner()
+                              +". Голосовой модуль готов к работе.");
+
+                      }else{
+                          toast("Русская озвучка недоступна.");
+                      }
+                  });
+
+                  action("ОЧИСТИТЬ ИСТОРИЮ",()->{
+                      if(!busy)clearData("history");
+                  });
+
+                  TextView about=text(
+                      "J.A.R.V.I.S. 3.0\n\n"
+                      +"Персональный интеллектуальный ассистент\n"
+                      +"Android • Gemini API\n\n"
+                      +"API-ключ зашифрован с помощью Android Keystore.\n\n"
+                      +"При обращении к Gemini запрос, имя, память, "
+                      +"дела, последние сообщения, время и уровень "
+                      +"заряда передаются сервису Google.",
+                      14,GRAY
+                  );
+
+                  decorate(about);
+                  add(about);
+              }
+
+              void ask(String question){
+
+                  if(busy||question.trim().isEmpty())return;
+
+                  JSONArray history=load("history");
+
+                  remember("user",question);
+
+                  String command=question.trim().replaceFirst(
+                      "(?iu)^джарвис[, ]+",""
+                  );
+
+                  if(localCommand(command))return;
+
+                  if(apiKey.isEmpty()){
+                      answer("Добавьте ключ Gemini в разделе «Ещё».");
+                      return;
+                  }
+
+                  busy=true;
+
+                  updateStatus();
+
+                  if(reactor!=null)reactor.active=true;
+
+                  if(response!=null){
+                      response.setText("Анализирую запрос...");
+                  }
+
+                  if(page==1)show(1);
+
+                  String context=
+                      "Владелец: "+owner()
+                      +"\nДата: "+format("dd.MM.yyyy HH:mm")
+                      +"\nЗаряд: "+power()+"%"
+                      +"\nПамять: "+load("memory")
+                      +"\nДела: "+load("tasks");
+
+                  String model=prefs.getString(
+                      "model","gemini-2.5-flash"
+                  );
+
+                  final String key=apiKey;
+                  final String role=modeDescription();
+
+                  worker.execute(()->{
+
+                      try{
+
+                          String result=Gemini.ask(
+                              key,model,question,
+                              context,role,history
+                          );
+
+                          runOnUiThread(()->{
+
+                              if(isDestroyed())return;
+
+                              online=true;
+                              answer(result);
+                          });
+
+                      }catch(Exception e){
+
+                          String error;
+
+                          if(e instanceof java.io.IOException){
+
+                              error="Ошибка соединения. Проверьте интернет.";
+
+                          }else if(e instanceof JSONException){
+
+                              error="Ошибка обработки ответа Gemini.";
+
+                          }else{
+
+                              error=e.getMessage()==null?
+                                  "Ошибка Gemini.":e.getMessage();
+                          }
+
+                          final String message=error;
+
+                          runOnUiThread(()->{
+
+                              if(isDestroyed())return;
+
+                              online=false;
+                              answer(message);
+                          });
+                      }
+                  });
+              }
+
+              void answer(String value){
+
+                  busy=false;
+                  last=value;
+
+                  remember("model",value);
+
+                  if(page==0||page==1){
+                      show(page);
+                  }else{
+                      updateStatus();
+                  }
+
+                  if(prefs.getBoolean("speech",true)){
+                      speak(value);
+                  }
+              }
+
+              void remember(String role,String value){
+
+                  try{
+
+                      JSONArray history=load("history");
+
+                      history.put(
+                          new JSONObject()
+                          .put("role",role)
+                          .put("text",value)
+                      );
+
+                      while(history.length()>100){
+                          history.remove(0);
+                      }
+
+                      save("history",history);
+
+                  }catch(JSONException ignored){}
+              }
+          EOF
+                - name: Create phone controls and voice assistant
+        shell: bash
+        run: |
+          cd jarvis/app/src/main/java/com/jarvis/ai
+
+          cat >> MainActivity.java <<'EOF'
+
+              boolean localCommand(String command){
+
+                  String lower=command.toLowerCase(RU)
+                      .replaceAll("[!?.,]+$","").trim();
+
+                  if(lower.startsWith("запомни ")
+                      ||lower.startsWith("запомни,")){
+
+                      String fact=command.substring(
+                          "запомни".length()
+                      ).replaceFirst("^[, ]+","").trim();
+
+                      if(fact.isEmpty()){
+                          answer("Что именно запомнить?");
+                          return true;
+                      }
+
+                      JSONArray memory=load("memory");
+                      memory.put(fact);
+                      save("memory",memory);
+
+                      answer("Запомнил, "+owner()+". "+fact);
+
+                      return true;
+                  }
+
+                  if(lower.startsWith("добавь дело ")){
+
+                      String task=command.substring(
+                          "добавь дело ".length()
+                      ).trim();
+
+                      JSONArray tasks=load("tasks");
+                      tasks.put(task);
+                      save("tasks",tasks);
+
+                      answer("Добавил дело: "+task);
+
+                      return true;
+                  }
+
+                  if(lower.equals("покажи дела")
+                      ||lower.equals("какие у меня дела")){
+
+                      JSONArray tasks=load("tasks");
+
+                      StringBuilder result=new StringBuilder();
+
+                      for(int i=0;i<tasks.length();i++){
+
+                          result.append(i+1)
+                              .append(". ")
+                              .append(tasks.optString(i))
+                              .append("\n");
+                      }
+
+                      answer(tasks.length()==0?
+                          "Список дел пуст.":"Ваши дела:\n"+result);
+
+                      return true;
+                  }
+
+                  if(lower.equals("ты здесь")
+                      ||lower.equals("ты тут")){
+
+                      answer("Всегда к вашим услугам, "+owner()+".");
+
+                      return true;
+                  }
+
+                  if(lower.equals("кто ты")){
+
+                      answer(
+                          "Я Джарвис, ваш персональный "
+                          +"интеллектуальный ассистент. Версия 3.0."
+                      );
+
+                      return true;
+                  }
+
+                  if(lower.contains("который час")
+                      ||lower.equals("время")
+                      ||lower.contains("сколько времени")){
+
+                      answer("Сейчас "+format("HH:mm")+", "+owner()+".");
+
+                      return true;
+                  }
+
+                  if(lower.contains("заряд телефона")
+                      ||lower.contains("заряд батареи")){
+
+                      answer("Заряд устройства: "+power()+" процентов.");
+
+                      return true;
+                  }
+
+                  if(lower.equals("как обстановка")
+                      ||lower.equals("состояние системы")){
+
+                      answer(
+                          "Время "+format("HH:mm")+". "
+                          +"Заряд устройства "+power()+" процентов. "
+                          +"Количество дел: "+load("tasks").length()+". "
+                          +"Записей в памяти: "+load("memory").length()+". "
+                          +"Текущий режим: "+mode()+"."
+                      );
+
+                      return true;
+                  }
+
+                  if(lower.equals("доброе утро")
+                      ||lower.equals("утренняя сводка")
+                      ||lower.equals("что у нас сегодня")){
+
+                      morningReport();
+
+                      return true;
+                  }
+
+                  if(lower.equals("включи фонарь")
+                      ||lower.equals("включи фонарик")){
+
+                      torch(true);
+                      return true;
+                  }
+
+                  if(lower.equals("выключи фонарик")
+                      ||lower.equals("выключи фонарь")){
+
+                      torch(false);
+                      return true;
+                  }
+
+                  if(lower.equals("громче")
+                      ||lower.contains("увеличь громкость")){
+
+                      volume(AudioManager.ADJUST_RAISE);
+                      return true;
+                  }
+
+                  if(lower.equals("тише")
+                      ||lower.contains("уменьши громкость")){
+
+                      volume(AudioManager.ADJUST_LOWER);
+                      return true;
+                  }
+
+                  if(lower.startsWith("найди в интернете ")){
+
+                      search(command.substring(
+                          "найди в интернете ".length()
+                      ),false);
+
+                      return true;
+                  }
+
+                  if(lower.startsWith("найди на ютубе ")){
+
+                      search(command.substring(
+                          "найди на ютубе ".length()
+                      ),true);
+
+                      return true;
+                  }
+
+                  if(lower.startsWith("поставь таймер")
+                      ||lower.startsWith("установи таймер")){
+
+                      timer(lower);
+                      return true;
+                  }
+
+                  if(lower.startsWith("поставь будильник")
+                      ||lower.startsWith("установи будильник")){
+
+                      alarm(lower);
+                      return true;
+                  }
+
+                  if(lower.startsWith("открой ")){
+
+                      String pkg=null;
+
+                      if(lower.contains("ютуб")
+                          ||lower.contains("youtube")){
+                          pkg="com.google.android.youtube";
+                      }
+
+                      if(lower.contains("телеграм")
+                          ||lower.contains("telegram")){
+                          pkg="org.telegram.messenger";
+                      }
+
+                      if(lower.contains("ватсап")
+                          ||lower.contains("whatsapp")){
+                          pkg="com.whatsapp";
+                      }
+
+                      if(lower.contains("браузер")
+                          ||lower.contains("chrome")){
+                          pkg="com.android.chrome";
+                      }
+
+                      if(lower.contains("карты")){
+                          pkg="com.google.android.apps.maps";
+                      }
+
+                      if(lower.contains("спотифай")
+                          ||lower.contains("spotify")){
+                          pkg="com.spotify.music";
+                      }
+
+                      if(lower.contains("плей маркет")){
+                          pkg="com.android.vending";
+                      }
+
+                      if(pkg!=null){
+
+                          try{
+
+                              Intent launch=getPackageManager()
+                                  .getLaunchIntentForPackage(pkg);
+
+                              if(launch!=null){
+
+                                  startActivity(launch);
+                                  answer("Открываю, "+owner()+".");
+
+                              }else{
+
+                                  answer("Приложение не найдено.");
+                              }
+
+                          }catch(Exception e){
+                              answer("Не удалось открыть приложение.");
+                          }
+
+                          return true;
+                      }
+
+                      if(lower.contains("настройки")){
+
+                          try{
+
+                              startActivity(new Intent(
+                                  android.provider.Settings.ACTION_SETTINGS
+                              ));
+
+                              answer("Открываю настройки.");
+
+                          }catch(Exception e){
+                              answer("Настройки недоступны.");
+                          }
+
+                          return true;
+                      }
+                  }
+
+                  if(lower.equals("режим учёбы")
+                      ||lower.equals("режим учебы")){
+
+                      changeMode("Учёба");
+                      return true;
+                  }
+
+                  if(lower.equals("режим программиста")){
+
+                      changeMode("Программист");
+                      return true;
+                  }
+
+                  if(lower.equals("режим переводчика")){
+
+                      changeMode("Переводчик");
+                      return true;
+                  }
+
+                  if(lower.equals("обычный режим")){
+
+                      changeMode("Общий");
+                      return true;
+                  }
+
+                  return false;
+              }
+
+              void changeMode(String value){
+
+                  prefs.edit().putString("mode",value).apply();
+
+                  answer("Активирован режим: "+value+".");
+              }
+
+              void morningReport(){
+
+                  JSONArray tasks=load("tasks");
+
+                  StringBuilder report=new StringBuilder();
+
+                  report.append(greeting())
+                      .append(". Сейчас ")
+                      .append(format("HH:mm"))
+                      .append(". Сегодня ")
+                      .append(format("EEEE, d MMMM"))
+                      .append(". Заряд телефона ")
+                      .append(power())
+                      .append(" процентов. ");
+
+                  if(tasks.length()==0){
+
+                      report.append("Список дел пока пуст. ");
+
+                  }else{
+
+                      report.append("Количество дел: ")
+                          .append(tasks.length())
+                          .append(". ");
+
+                      for(int i=0;i<Math.min(tasks.length(),5);i++){
+
+                          report.append(tasks.optString(i))
+                              .append(". ");
+                      }
+                  }
+
+                  report.append("Желаю продуктивного дня, ")
+                      .append(owner()).append(".");
+
+                  answer(report.toString());
+              }
+
+              void torch(boolean enabled){
+
+                  torchRequest=enabled;
+
+                  if(checkSelfPermission(
+                      android.Manifest.permission.CAMERA
+                  )!=PackageManager.PERMISSION_GRANTED){
+
+                      busy=true;
+                      updateStatus();
+
+                      requestPermissions(
+                          new String[]{
+                              android.Manifest.permission.CAMERA
+                          },303
+                      );
+
+                      return;
+                  }
+
+                  try{
+
+                      CameraManager manager=
+                          (CameraManager)getSystemService(
+                              CAMERA_SERVICE
+                          );
+
+                      for(String id:manager.getCameraIdList()){
+
+                          CameraCharacteristics info=
+                              manager.getCameraCharacteristics(id);
+
+                          Boolean flash=info.get(
+                              CameraCharacteristics.FLASH_INFO_AVAILABLE
+                          );
+
+                          Integer facing=info.get(
+                              CameraCharacteristics.LENS_FACING
+                          );
+
+                          if(Boolean.TRUE.equals(flash)
+                              &&facing!=null
+                              &&facing==
+                              CameraCharacteristics.LENS_FACING_BACK){
+
+                              manager.setTorchMode(id,enabled);
+
+                              answer(enabled?
+                                  "Фонарик включён.":
+                                  "Фонарик выключен.");
+
+                              return;
+                          }
+                      }
+
+                      answer("Фонарик не найден.");
+
+                  }catch(Exception e){
+                      answer("Фонарик сейчас недоступен.");
+                  }
+              }
+
+              @Override
+              public void onRequestPermissionsResult(
+                  int requestCode,String[] permissions,int[] results
+              ){
+
+                  super.onRequestPermissionsResult(
+                      requestCode,permissions,results
+                  );
+
+                  if(requestCode==303){
+
+                      if(results.length>0
+                          &&results[0]==PackageManager.PERMISSION_GRANTED){
+
+                          torch(torchRequest);
+
+                      }else{
+
+                          answer(
+                              "Для фонарика необходимо разрешение камеры."
+                          );
+                      }
+                  }
+              }
+
+              void volume(int direction){
+
+                  try{
+
+                      AudioManager audio=
+                          (AudioManager)getSystemService(AUDIO_SERVICE);
+
+                      audio.adjustStreamVolume(
+                          AudioManager.STREAM_MUSIC,
+                          direction,
+                          AudioManager.FLAG_SHOW_UI
+                      );
+
+                      int current=audio.getStreamVolume(
+                          AudioManager.STREAM_MUSIC
+                      );
+
+                      int max=audio.getStreamMaxVolume(
+                          AudioManager.STREAM_MUSIC
+                      );
+
+                      int percent=max>0?current*100/max:0;
+
+                      answer("Громкость: "+percent+" процентов.");
+
+                  }catch(Exception e){
+                      answer("Не удалось изменить громкость.");
+                  }
+              }
+
+              void search(String query,boolean youtube){
+
+                  try{
+
+                      String address=youtube?
+                          "https://www.youtube.com/results?search_query=":
+                          "https://www.google.com/search?q=";
+
+                      Intent intent=new Intent(
+                          Intent.ACTION_VIEW,
+                          Uri.parse(address+Uri.encode(query))
+                      );
+
+                      startActivity(intent);
+
+                      answer("Открываю результаты поиска.");
+
+                  }catch(Exception e){
+                      answer("Не удалось открыть поиск.");
+                  }
+              }
+
+              void alarm(String command){
+
+                  Matcher m=Pattern.compile(
+                      "(?<!\\d)([01]?\\d|2[0-3])[:. ]([0-5]\\d)(?!\\d)"
+                  ).matcher(command);
+
+                  if(!m.find()){
+
+                      answer("Назовите время в формате 07:30.");
+                      return;
+                  }
+
+                  try{
+
+                      Intent intent=new Intent(
+                          AlarmClock.ACTION_SET_ALARM
+                      );
+
+                      intent.putExtra(
+                          AlarmClock.EXTRA_HOUR,
+                          Integer.parseInt(m.group(1))
+                      );
+
+                      intent.putExtra(
+                          AlarmClock.EXTRA_MINUTES,
+                          Integer.parseInt(m.group(2))
+                      );
+
+                      intent.putExtra(
+                          AlarmClock.EXTRA_MESSAGE,"J.A.R.V.I.S."
+                      );
+
+                      intent.putExtra(
+                          AlarmClock.EXTRA_SKIP_UI,false
+                      );
+
+                      startActivity(intent);
+
+                      answer(
+                          "Передал время будильника. "
+                          +"Проверьте установку в приложении часов."
+                      );
+
+                  }catch(Exception e){
+                      answer("Будильник недоступен.");
+                  }
+              }
+
+              void timer(String command){
+
+                  Matcher m=Pattern.compile(
+                      "(\\d+)\\s*(секунд|минут|час)"
+                  ).matcher(command);
+
+                  if(!m.find()){
+
+                      answer("Например: поставь таймер на 10 минут.");
+                      return;
+                  }
+
+                  try{
+
+                      long amount=Long.parseLong(m.group(1));
+                      String unit=m.group(2);
+
+                      if(amount<1||amount>86400){
+
+                          answer("Укажите допустимое время.");
+                          return;
+                      }
+
+                      long seconds=amount;
+
+                      if(unit.startsWith("минут"))seconds*=60;
+                      if(unit.startsWith("час"))seconds*=3600;
+
+                      if(seconds>86400){
+
+                          answer("Максимальное время — 24 часа.");
+                          return;
+                      }
+
+                      Intent intent=new Intent(
+                          AlarmClock.ACTION_SET_TIMER
+                      );
+
+                      intent.putExtra(
+                          AlarmClock.EXTRA_LENGTH,(int)seconds
+                      );
+
+                      intent.putExtra(
+                          AlarmClock.EXTRA_MESSAGE,"J.A.R.V.I.S."
+                      );
+
+                      intent.putExtra(
+                          AlarmClock.EXTRA_SKIP_UI,false
+                      );
+
+                      startActivity(intent);
+
+                      answer(
+                          "Передал время таймеру. Проверьте его запуск."
+                      );
+
+                  }catch(Exception e){
+                      answer("Таймер недоступен.");
+                  }
+              }
+
+              void listen(){
+
+                  if(busy){
+
+                      toast("Дождитесь ответа.");
+                      return;
+                  }
+
+                  if(tts!=null)tts.stop();
+
+                  Intent intent=new Intent(
+                      RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+                  );
+
+                  intent.putExtra(
+                      RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                      RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                  );
+
+                  intent.putExtra(
+                      RecognizerIntent.EXTRA_LANGUAGE,"ru-RU"
+                  );
+
+                  intent.putExtra(
+                      RecognizerIntent.EXTRA_PROMPT,
+                      "Слушаю вас, "+owner()+"..."
+                  );
+
+                  try{
+
+                      startActivityForResult(intent,101);
+
+                  }catch(Exception e){
+
+                      toast("Установите службу распознавания речи.");
+                  }
+              }
+
+              @Override
+              protected void onActivityResult(
+                  int request,int result,Intent data
+              ){
+
+                  super.onActivityResult(request,result,data);
+
+                  if(request==101&&result==RESULT_OK&&data!=null){
+
+                      ArrayList<String> results=
+                          data.getStringArrayListExtra(
+                              RecognizerIntent.EXTRA_RESULTS
+                          );
+
+                      if(results!=null&&!results.isEmpty()){
+                          ask(results.get(0));
+                      }
+                  }
+              }
+
+              void speak(String message){
+
+                  if(!voiceReady||tts==null)return;
+
+                  String clean=message
+                      .replace("*","")
+                      .replace("#","")
+                      .replace("`","");
+
+                  tts.stop();
+
+                  int size=Math.min(
+                      3000,TextToSpeech.getMaxSpeechInputLength()
+                  );
+
+                  for(int i=0;i<clean.length();i+=size){
+
+                      int end=Math.min(i+size,clean.length());
+
+                      tts.speak(
+                          clean.substring(i,end),
+                          TextToSpeech.QUEUE_ADD,
+                          null,"jarvis_"+i
+                      );
+                  }
+              }
+
+              void updateStatus(){
+
+                  if(busy){
+
+                      status.setText("● ДУМАЮ");
+                      status.setTextColor(BLUE);
+
+                  }else if(apiKey.isEmpty()){
+
+                      status.setText("● НЕТ КЛЮЧА");
+                      status.setTextColor(GRAY);
+
+                  }else if(online){
+
+                      status.setText("● ИИ ОНЛАЙН");
+                      status.setTextColor(GREEN);
+
+                  }else{
+
+                      status.setText("● НЕ ПРОВЕРЕН");
+                      status.setTextColor(0xFFFFCD73);
+                  }
+              }
+
+              final Runnable ticker=new Runnable(){
+
+                  @Override
+                  public void run(){
+
+                      tick();
+                      handler.postDelayed(this,1000);
+                  }
+              };
+
+              void tick(){
+
+                  if(clock!=null)clock.setText(format("HH:mm"));
+
+                  if(date!=null){
+
+                      date.setText(
+                          format("EEEE, d MMMM").toUpperCase(RU)
+                      );
+                  }
+
+                  if(battery!=null){
+
+                      battery.setText(
+                          "ЗАРЯД УСТРОЙСТВА  "+power()+"%"
+                      );
+                  }
+              }
+
+              int power(){
+
+                  BatteryManager manager=
+                      (BatteryManager)getSystemService(
+                          BATTERY_SERVICE
+                      );
+
+                  if(manager==null)return 0;
+
+                  int value=manager.getIntProperty(
+                      BatteryManager.BATTERY_PROPERTY_CAPACITY
+                  );
+
+                  return Math.max(0,Math.min(100,value));
+              }
+
+              String greeting(){
+
+                  int h=Calendar.getInstance()
+                      .get(Calendar.HOUR_OF_DAY);
+
+                  if(h<5)return "Доброй ночи, "+owner();
+                  if(h<12)return "Доброе утро, "+owner();
+                  if(h<18)return "Добрый день, "+owner();
+
+                  return "Добрый вечер, "+owner();
+              }
+
+              String format(String pattern){
+
+                  return new SimpleDateFormat(
+                      pattern,RU
+                  ).format(new Date());
+              }
+
+              JSONArray load(String key){
+
+                  try{
+
+                      return new JSONArray(
+                          prefs.getString(key,"[]")
+                      );
+
+                  }catch(Exception e){
+                      return new JSONArray();
+                  }
+              }
+
+              void save(String key,JSONArray value){
+
+                  prefs.edit()
+                      .putString(key,value.toString())
+                      .apply();
+              }
+
+              LinearLayout column(){
+
+                  LinearLayout v=new LinearLayout(this);
+                  v.setOrientation(LinearLayout.VERTICAL);
+
+                  return v;
+              }
+
+              LinearLayout row(){
+
+                  LinearLayout v=new LinearLayout(this);
+                  v.setOrientation(LinearLayout.HORIZONTAL);
+                  v.setGravity(Gravity.CENTER_VERTICAL);
+
+                  return v;
+              }
+
+              TextView text(String value,float size,int color){
+
+                  TextView v=new TextView(this);
+
+                  v.setText(value);
+                  v.setTextSize(size);
+                  v.setTextColor(color);
+                  v.setLineSpacing(dp(2),1f);
+
+                  return v;
+              }
+
+              EditText input(String hint){
+
+                  EditText field=new EditText(this);
+
+                  field.setHint(hint);
+                  field.setHintTextColor(GRAY);
+                  field.setTextColor(WHITE);
+                  field.setTextSize(16);
+                  field.setSingleLine(true);
+
+                  field.setPadding(dp(14),dp(14),dp(14),dp(14));
+
+                  field.setBackground(box(PANEL,LINE,12));
+
+                  return field;
+              }
+
+              Button button(String label){
+
+                  Button b=new Button(this);
+
+                  b.setText(label);
+                  b.setTextSize(14);
+                  b.setTextColor(BLUE);
+                  b.setAllCaps(false);
+                  b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+
+                  b.setMinimumWidth(0);
+                  b.setMinWidth(0);
+                  b.setMinHeight(dp(54));
+
+                  b.setPadding(dp(7),dp(11),dp(7),dp(11));
+
+                  b.setBackground(box(PANEL,BLUE,13));
+
+                  return b;
+              }
+
+              void action(String label,Runnable callback){
+
+                  Button b=button(label);
+
+                  b.setOnClickListener(v->callback.run());
+
+                  add(b);
+              }
+
+              GradientDrawable box(int color,int stroke,int radius){
+
+                  GradientDrawable shape=new GradientDrawable();
+
+                  shape.setColor(color);
+                  shape.setStroke(dp(1),stroke);
+                  shape.setCornerRadius(dp(radius));
+
+                  return shape;
+              }
+
+              void decorate(TextView v){
+
+                  v.setPadding(dp(15),dp(15),dp(15),dp(15));
+
+                  v.setBackground(box(PANEL,LINE,13));
+              }
+
+              void add(View view){
+
+                  LinearLayout.LayoutParams lp=
+                      new LinearLayout.LayoutParams(-1,-2);
+
+                  lp.setMargins(0,dp(6),0,dp(6));
+
+                  content.addView(view,lp);
+              }
+
+              int dp(int value){
+
+                  return Math.round(
+                      value*getResources().getDisplayMetrics().density
+                  );
+              }
+
+              void toast(String message){
+
+                  Toast.makeText(
+                      this,message,Toast.LENGTH_SHORT
+                  ).show();
+              }
+
+              @Override
+              protected void onDestroy(){
+
+                  handler.removeCallbacksAndMessages(null);
+                  worker.shutdownNow();
+
+                  if(tts!=null){
+                      tts.stop();
+                      tts.shutdown();
+                  }
+
+                  super.onDestroy();
+              }
+          }
+          EOF
+
+      - name: Check generated files
+        shell: bash
+        run: |
+          cd jarvis
+          test -s app/src/main/AndroidManifest.xml
+          test -s app/src/main/java/com/jarvis/ai/MainActivity.java
+          test -s app/src/main/java/com/jarvis/ai/Gemini.java
+          test -s app/src/main/java/com/jarvis/ai/Reactor.java
+          test -s app/src/main/java/com/jarvis/ai/Vault.java
+          echo "JARVIS project files created"
+          wc -l app/src/main/java/com/jarvis/ai/*.java
+
+      - name: Upload Android source code
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-3.0-SOURCE
+          path: |
+            jarvis/app/src/
+            jarvis/app/build.gradle
+            jarvis/build.gradle
+            jarvis/settings.gradle
+            jarvis/gradle.properties
+
+      - name: Build JARVIS 3.0 APK
+        shell: bash
+        run: |
+          cd jarvis
+          gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Prepare APK
+        shell: bash
+        run: |
+          cp jarvis/app/build/outputs/apk/debug/app-debug.apk JARVIS-3.0.apk
+          ls -lh JARVIS-3.0.apk
+
+      - name: Upload JARVIS APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-3.0-APK
+          path: JARVIS-3.0.apk
+          if-no-files-found: error
+          retention-days: 30
